@@ -7,6 +7,7 @@ from .views import (
     ItemListView,
     StaffItemListView,
     StaffItemUpdateView,
+    StaffSessionView,
     StaffTokenView,
 )
 
@@ -16,6 +17,7 @@ urlpatterns = [
     path("staff/items/", StaffItemListView.as_view(), name="staff-item-list"),
     path("staff/items/<int:pk>/", StaffItemUpdateView.as_view(), name="staff-item-update"),
     path("auth/token/", StaffTokenView.as_view(), name="staff-token"),
+    path("auth/session/", StaffSessionView.as_view(), name="staff-session"),
     path("intake/", IntakeView.as_view(), name="intake"),
     path("intake/<int:pk>/confirm/", IntakeConfirmView.as_view(), name="intake-confirm"),
 ]

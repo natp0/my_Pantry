@@ -3,10 +3,9 @@ import {
   useEffect,
   useState,
   type Dispatch,
-  type FormEvent,
   type SetStateAction,
 } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 
 import {
   StaffAuthError,
@@ -15,7 +14,6 @@ import {
   getCategories,
   getStaffToken,
   identifyShelf,
-  loginStaff,
 } from '../api'
 import { CatalogEditor } from '../components/CatalogEditor'
 import type {
@@ -81,13 +79,7 @@ export function VolunteerPage() {
   }, [])
 
   if (!authed) {
-    return (
-      <LoginForm
-        onSuccess={() => {
-          setAuthed(true)
-        }}
-      />
-    )
+    return <Navigate to="/login?role=volunteer" replace />
   }
 
   return (
@@ -154,75 +146,6 @@ export function VolunteerPage() {
           onUnauthorized={handleUnauthorized}
         />
       ) : null}
-    </section>
-  )
-}
-
-function LoginForm({ onSuccess }: { onSuccess: () => void }) {
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault()
-    setSubmitting(true)
-    setError(null)
-    try {
-      await loginStaff(username.trim(), password)
-      onSuccess()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not sign in.')
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <section className="mx-auto max-w-md space-y-4">
-      <div>
-        <h2 className="text-2xl font-bold">Volunteer sign in</h2>
-        <p className="mt-1 text-pantry-muted">
-          Use the same staff account as Django Admin. This page is for adding
-          shelf photos, not for students.
-        </p>
-      </div>
-      <form
-        onSubmit={(event) => {
-          void onSubmit(event)
-        }}
-        className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
-      >
-        <label className="block text-sm font-semibold">
-          Username
-          <input
-            className={fieldClass}
-            autoComplete="username"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            required
-          />
-        </label>
-        <label className="block text-sm font-semibold">
-          Password
-          <input
-            type="password"
-            className={fieldClass}
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-        </label>
-        {error ? <ErrorBanner message={error} /> : null}
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-xl bg-pantry-leaf px-3 py-2 text-sm font-semibold text-white hover:bg-pantry-leaf-dark disabled:cursor-default disabled:bg-stone-300"
-        >
-          {submitting ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
     </section>
   )
 }

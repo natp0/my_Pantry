@@ -42,7 +42,11 @@ export function Layout() {
               <NavLink to="/volunteer" className={navClass}>
                 Shelf photos
               </NavLink>
-            ) : null}
+            ) : (
+              <NavLink to="/login" className={navClass}>
+                Sign in
+              </NavLink>
+            )}
           </nav>
         </div>
       </header>

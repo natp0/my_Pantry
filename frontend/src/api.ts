@@ -42,9 +42,18 @@ export function clearStaffToken() {
 }
 
 export async function loginStaff(username: string, password: string) {
-  const response = await fetch('/api/auth/token/', {
+  return requestStaffLogin('/api/auth/token/', username, password)
+}
+
+export async function loginAdmin(username: string, password: string) {
+  return requestStaffLogin('/api/auth/session/', username, password)
+}
+
+async function requestStaffLogin(path: string, username: string, password: string) {
+  const response = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
     body: JSON.stringify({ username, password }),
   })
   if (!response.ok) {

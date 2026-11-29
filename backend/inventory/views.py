@@ -1,7 +1,7 @@
 import json
 from uuid import uuid4
 
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, login
 from django.core.files.base import ContentFile
 from rest_framework import generics
 from rest_framework.authtoken.models import Token
@@ -49,6 +49,21 @@ class StaffTokenView(APIView):
         user = authenticate(username=username, password=password)
         if user is None or not user.is_staff:
             return Response({"detail": "Invalid staff credentials."}, status=401)
+        token, _created = Token.objects.get_or_create(user=user)
+        return Response({"token": token.key, "username": user.get_username()})
+
+
+class StaffSessionView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        username = str(request.data.get("username", "")).strip()
+        password = request.data.get("password", "")
+        user = authenticate(username=username, password=password)
+        if user is None or not user.is_staff:
+            return Response({"detail": "Invalid staff credentials."}, status=401)
+        login(request._request, user)
         token, _created = Token.objects.get_or_create(user=user)
         return Response({"token": token.key, "username": user.get_username()})
 
