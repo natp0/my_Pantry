@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import Category, Item
+from .models import Category, Closure, Event, Item, VolunteerShift
 
 
 @admin.register(Category)
@@ -48,3 +48,26 @@ class ItemAdmin(admin.ModelAdmin):
                 obj.image.url,
             )
         return "—"
+
+
+@admin.register(Event)
+class EventAdmin(admin.ModelAdmin):
+    list_display = ("name", "date", "start_time", "location")
+    list_filter = ("date",)
+    search_fields = ("name", "location", "description")
+    ordering = ("date", "start_time")
+
+
+@admin.register(Closure)
+class ClosureAdmin(admin.ModelAdmin):
+    list_display = ("date", "start", "end", "note")
+    list_filter = ("date",)
+    ordering = ("date", "start")
+
+
+@admin.register(VolunteerShift)
+class VolunteerShiftAdmin(admin.ModelAdmin):
+    list_display = ("user", "date", "start", "recorded_by")
+    list_filter = ("date",)
+    search_fields = ("user__username",)
+    ordering = ("date", "start")

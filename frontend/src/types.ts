@@ -1,5 +1,57 @@
 export type Availability = 'high' | 'low' | 'out'
 
+export type PantryEvent = {
+  id: number
+  name: string
+  date: string
+  start_time: string
+  location: string
+  description: string
+  signup_url: string
+}
+
+export type CalendarShift = {
+  id: number
+  user_id: number
+  username: string
+  date: string
+  start: string
+}
+
+export type CalendarSlot = {
+  start: string
+  closed: boolean
+  closure_id: number | null
+  closure_all_day: boolean
+  closure_note: string
+  shift_count: number
+  shifts: CalendarShift[]
+}
+
+export type CalendarDay = {
+  date: string
+  closed: boolean
+  closure_id: number | null
+  closure_note: string
+  slots: CalendarSlot[]
+}
+
+export type HourTotals = {
+  worked: number
+  scheduled: number
+}
+
+export type VolunteerCalendar = {
+  week_start: string
+  viewer: { username: string; is_staff: boolean; is_admin: boolean } | null
+  days: CalendarDay[]
+  hours: {
+    mine: HourTotals
+    volunteers?: Array<HourTotals & { username: string }>
+  } | null
+  staff: { id: number; username: string }[]
+}
+
 export type Category = {
   id: number
   name: string

@@ -57,6 +57,48 @@ class IntakeApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["token"])
 
+    def test_session_login_rejects_non_staff(self):
+        response = self.client.post(
+            "/api/auth/session/",
+            {"username": "student", "password": "student-pass"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_session_login_authenticates_staff(self):
+        response = self.client.post(
+            "/api/auth/session/",
+            {"username": "volunteer", "password": "shelf-pass"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["token"])
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.staff.pk)
+        admin_page = self.client.get("/admin/")
+        self.assertEqual(admin_page.status_code, 200)
+
+    def test_admin_login_redirects_anonymous_users_to_the_frontend(self):
+        response = self.client.get("/admin/login/")
+        self.assertRedirects(
+            response,
+            "http://127.0.0.1:5173/login?role=admin",
+            fetch_redirect_response=False,
+        )
+
+    def test_admin_login_stays_on_the_frontend_host(self):
+        response = self.client.get("/admin/login/", HTTP_HOST="127.0.0.1:5173")
+        self.assertRedirects(response, "/login?role=admin", fetch_redirect_response=False)
+
+    def test_admin_login_sends_an_existing_staff_session_to_admin(self):
+        self.client.post(
+            "/api/auth/session/",
+            {"username": "volunteer", "password": "shelf-pass"},
+            format="json",
+        )
+        response = self.client.get("/admin/login/")
+        self.assertRedirects(response, "/admin/", fetch_redirect_response=False)
+
     def test_intake_requires_staff(self):
         response = self.client.post("/api/intake/", {"image": jpeg_upload()}, format="multipart")
         self.assertEqual(response.status_code, 401)

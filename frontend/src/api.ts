@@ -1,13 +1,17 @@
 import type {
   Availability,
   CatalogItem,
+  CalendarShift,
   Category,
   IntakeSuggestion,
+  PantryEvent,
   SavedIntakeItem,
   StaffCatalogItem,
+  VolunteerCalendar,
 } from './types'
 
 const STAFF_TOKEN_KEY = 'mypantry-staff-token'
+const STAFF_VIEW_KEY = 'mypantry-staff-view'
 
 export class StaffAuthError extends Error {
   constructor(message: string) {
@@ -28,6 +32,10 @@ export function getCategories() {
   return fetchJson<Category[]>('/api/categories/')
 }
 
+export function getEvents() {
+  return fetchJson<PantryEvent[]>('/api/events/')
+}
+
 export function getItems(categorySlug?: string) {
   const query = categorySlug ? `?category=${encodeURIComponent(categorySlug)}` : ''
   return fetchJson<CatalogItem[]>(`/api/items/${query}`)
@@ -37,14 +45,36 @@ export function getStaffToken() {
   return sessionStorage.getItem(STAFF_TOKEN_KEY)
 }
 
+export function getStaffView(): 'student' | 'volunteer' | 'admin' {
+  if (!getStaffToken()) {
+    return 'student'
+  }
+  return sessionStorage.getItem(STAFF_VIEW_KEY) === 'admin' ? 'admin' : 'volunteer'
+}
+
 export function clearStaffToken() {
   sessionStorage.removeItem(STAFF_TOKEN_KEY)
+  sessionStorage.removeItem(STAFF_VIEW_KEY)
 }
 
 export async function loginStaff(username: string, password: string) {
-  const response = await fetch('/api/auth/token/', {
+  return requestStaffLogin('/api/auth/token/', username, password, 'volunteer')
+}
+
+export async function loginAdmin(username: string, password: string) {
+  return requestStaffLogin('/api/auth/session/', username, password, 'admin')
+}
+
+async function requestStaffLogin(
+  path: string,
+  username: string,
+  password: string,
+  view: 'volunteer' | 'admin',
+) {
+  const response = await fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
     body: JSON.stringify({ username, password }),
   })
   if (!response.ok) {
@@ -52,7 +82,42 @@ export async function loginStaff(username: string, password: string) {
   }
   const body = (await response.json()) as { token: string; username: string }
   sessionStorage.setItem(STAFF_TOKEN_KEY, body.token)
+  sessionStorage.setItem(STAFF_VIEW_KEY, view)
   return body
+}
+
+export async function getVolunteerCalendar(week?: string) {
+  const query = week ? `?week=${encodeURIComponent(week)}` : ''
+  return staffJson<VolunteerCalendar>(`/api/volunteer-calendar/${query}`)
+}
+
+export function logVolunteerShift(body: { date: string; start: string; user_id?: number }) {
+  return staffJson<CalendarShift>('/api/volunteer-shifts/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function removeVolunteerShift(id: number) {
+  await staffJson<null>(`/api/volunteer-shifts/${id}/`, { method: 'DELETE' })
+}
+
+export function closePantryTime(body: {
+  date: string
+  start?: string
+  end?: string
+  note?: string
+}) {
+  return staffJson('/api/closures/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function reopenPantryTime(id: number) {
+  await staffJson<null>(`/api/closures/${id}/`, { method: 'DELETE' })
 }
 
 export async function identifyShelf(file: File) {
@@ -182,6 +247,20 @@ async function staffFetch(path: string, options: RequestInit) {
     clearStaffToken()
   }
   return response
+}
+
+async function staffJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await staffFetch(path, options)
+  if (response.status === 401) {
+    throw new StaffAuthError(await readError(response))
+  }
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+  if (response.status === 204) {
+    return undefined as T
+  }
+  return response.json() as Promise<T>
 }
 
 async function readError(response: Response) {

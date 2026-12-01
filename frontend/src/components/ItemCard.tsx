@@ -43,7 +43,7 @@ export function ItemCard({ item }: Props) {
           type="button"
           onClick={() => addItem(item)}
           disabled={onList}
-          className="mt-auto rounded-xl bg-pantry-leaf px-3 py-2 text-sm font-semibold text-white hover:bg-pantry-leaf-dark disabled:cursor-default disabled:bg-stone-300"
+          className="mt-auto rounded-full bg-pantry-coral px-3 py-2 text-sm font-semibold text-white hover:bg-pantry-coral-dark disabled:cursor-default disabled:bg-stone-300"
         >
           {onList ? 'On grocery list' : 'Add to grocery list'}
         </button>

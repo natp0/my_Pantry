@@ -1,12 +1,26 @@
 from rest_framework import serializers
 
-from .models import Category, Item
+from .models import Category, Event, Item
 
 
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
         fields = ["id", "name", "slug", "sort_order"]
+
+
+class EventSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Event
+        fields = [
+            "id",
+            "name",
+            "date",
+            "start_time",
+            "location",
+            "description",
+            "signup_url",
+        ]
 
 
 class ItemSerializer(serializers.ModelSerializer):

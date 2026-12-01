@@ -14,7 +14,7 @@ export function GroceryListPage() {
   if (items.length === 0) {
     return (
       <section className="rounded-2xl border border-dashed border-stone-300 bg-white px-6 py-12 text-center">
-        <h2 className="text-2xl font-bold">Your grocery list is empty</h2>
+        <h2 className="section-title text-3xl">Your grocery list is empty</h2>
         <p className="mt-2 text-pantry-muted">
           Add items from the catalog. The list stays in this browser until you
           clear it.
@@ -27,7 +27,7 @@ export function GroceryListPage() {
     <section className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold">Grocery list</h2>
+          <h2 className="section-title text-3xl">Grocery list</h2>
           <p className="mt-1 text-pantry-muted">
             Cross items off as you shop. Remaining points count only unchecked
             items.
