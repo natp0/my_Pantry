@@ -48,14 +48,14 @@ export function CatalogPage() {
   return (
     <section className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold">What is on the shelves</h2>
+        <h2 className="section-title text-3xl">What is on the shelves</h2>
         <p className="mt-1 max-w-2xl text-pantry-muted">
           Browse by category and add items to a grocery list while you wait in
           line. Point values are what volunteers entered in admin.
         </p>
       </div>
 
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-2">
         <CategoryTab
           label="All"
           active={activeSlug === 'all'}
@@ -112,7 +112,7 @@ function CategoryTab({
       onClick={onClick}
       className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${
         active
-          ? 'bg-pantry-leaf text-white'
+          ? 'bg-pantry-coral text-white'
           : 'bg-white text-pantry-ink ring-1 ring-stone-200 hover:bg-stone-50'
       }`}
     >

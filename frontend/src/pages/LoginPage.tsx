@@ -49,7 +49,7 @@ export function LoginPage() {
   return (
     <section className="mx-auto max-w-md space-y-4">
       <div>
-        <h2 className="text-2xl font-bold">Staff sign in</h2>
+        <h2 className="section-title text-3xl">Staff sign in</h2>
         <p className="mt-1 text-pantry-muted">
           Choose Volunteer for shelf photos, or Admin for Django Admin. Students
           can browse the catalog without an account.

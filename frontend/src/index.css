@@ -2,12 +2,14 @@
 
 @theme {
   --font-sans: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
-  --color-pantry-ink: #1f2a24;
-  --color-pantry-muted: #5c6b63;
-  --color-pantry-paper: #f6f3ee;
-  --color-pantry-leaf: #2f6b4f;
-  --color-pantry-leaf-dark: #24553e;
-  --color-pantry-orange: #e07a3d;
+  --color-pantry-ink: #015496;
+  --color-pantry-muted: #4a7094;
+  --color-pantry-paper: #ffffff;
+  --color-pantry-leaf: #015496;
+  --color-pantry-leaf-dark: #014070;
+  --color-pantry-orange: #fa4616;
+  --color-pantry-coral: #f27638;
+  --color-pantry-coral-dark: #d96528;
 }
 
 html,
@@ -25,4 +27,18 @@ body {
 
 button {
   font: inherit;
+}
+
+.section-title {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.instagram-full,
+.instagram-full iframe {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
 }

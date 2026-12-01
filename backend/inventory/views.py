@@ -1,12 +1,15 @@
 import json
+from datetime import datetime, timedelta
 from uuid import uuid4
 
-from django.contrib.auth import authenticate, login
+from django.contrib.auth import authenticate, get_user_model, login
 from django.core.files.base import ContentFile
+from django.db import IntegrityError, transaction
+from django.utils import timezone
 from rest_framework import generics
 from rest_framework.authtoken.models import Token
 from rest_framework.parsers import FormParser, MultiPartParser
-from rest_framework.permissions import AllowAny, IsAdminUser
+from rest_framework.permissions import AllowAny, BasePermission, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -19,8 +22,9 @@ from .imaging import (
     pil_to_jpeg_bytes,
 )
 from .intake import IntakeError, confirm_intake, create_intake
-from .models import Category, Item, ShelfCapture
-from .serializers import CategorySerializer, ItemSerializer, StaffItemSerializer
+from .models import Category, Closure, Event, Item, ShelfCapture, VolunteerShift
+from .schedule import is_open_slot, parse_clock, shift_end, slot_starts, week_monday
+from .serializers import CategorySerializer, EventSerializer, ItemSerializer, StaffItemSerializer
 
 
 class CategoryListView(generics.ListAPIView):
@@ -66,6 +70,261 @@ class StaffSessionView(APIView):
         login(request._request, user)
         token, _created = Token.objects.get_or_create(user=user)
         return Response({"token": token.key, "username": user.get_username()})
+
+
+class IsSuperUser(BasePermission):
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_superuser)
+
+
+class EventListView(generics.ListAPIView):
+    serializer_class = EventSerializer
+    permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        return Event.objects.filter(date__gte=timezone.localdate())
+
+
+class VolunteerCalendarView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        monday, error = _week_start(request.query_params.get("week"))
+        if error:
+            return Response({"detail": error}, status=400)
+        now = timezone.localtime()
+        user = request.user if request.user.is_authenticated else None
+        is_staff = bool(user and user.is_staff)
+        is_admin = bool(user and user.is_superuser)
+        days = [monday + timedelta(days=offset) for offset in range(7)]
+        closures = list(Closure.objects.filter(date__range=(days[0], days[-1])))
+        shifts = list(
+            VolunteerShift.objects.filter(date__range=(days[0], days[-1])).select_related("user")
+        )
+        payload = {
+            "week_start": monday.isoformat(),
+            "viewer": _viewer(user),
+            "days": [_day_payload(day, closures, shifts) for day in days],
+            "hours": _hours_payload(user, now) if is_staff else None,
+            "staff": _staff_choices() if is_admin else [],
+        }
+        return Response(payload)
+
+
+class VolunteerShiftView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def post(self, request):
+        day, start, error = _shift_when(request.data)
+        if error:
+            return Response({"detail": error}, status=400)
+        target, error, status = _shift_target(request)
+        if error:
+            return Response({"detail": error}, status=status)
+        if _slot_is_closed(day, start):
+            return Response({"detail": "That time is closed."}, status=400)
+        try:
+            with transaction.atomic():
+                shift = VolunteerShift.objects.create(
+                    user=target,
+                    date=day,
+                    start=start,
+                    recorded_by=request.user,
+                )
+        except IntegrityError:
+            return Response({"detail": "That person is already signed up for that time."}, status=400)
+        return Response(_shift_payload(shift), status=201)
+
+
+class VolunteerShiftDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def delete(self, request, pk):
+        try:
+            shift = VolunteerShift.objects.get(pk=pk)
+        except VolunteerShift.DoesNotExist:
+            return Response({"detail": "That shift could not be found."}, status=404)
+        if shift.user_id != request.user.id and not request.user.is_superuser:
+            return Response({"detail": "You can only remove your own shift."}, status=403)
+        shift.delete()
+        return Response(status=204)
+
+
+class ClosureListView(APIView):
+    permission_classes = [IsSuperUser]
+
+    def post(self, request):
+        day, error = _parse_date(request.data.get("date"))
+        if error:
+            return Response({"detail": error}, status=400)
+        start_raw = request.data.get("start")
+        end_raw = request.data.get("end")
+        if start_raw in (None, "") and end_raw in (None, ""):
+            start = end = None
+        else:
+            start = parse_clock(start_raw)
+            end = parse_clock(end_raw)
+            if start is None or end is None or end <= start:
+                return Response(
+                    {"detail": "Set both a start and a later end, or leave both empty to close the day."},
+                    status=400,
+                )
+        note = str(request.data.get("note", "")).strip()[:200]
+        closure = Closure.objects.create(date=day, start=start, end=end, note=note)
+        return Response(
+            {
+                "id": closure.id,
+                "date": closure.date.isoformat(),
+                "start": _clock(closure.start),
+                "end": _clock(closure.end),
+                "note": closure.note,
+            },
+            status=201,
+        )
+
+
+class ClosureDetailView(APIView):
+    permission_classes = [IsSuperUser]
+
+    def delete(self, request, pk):
+        deleted, _ = Closure.objects.filter(pk=pk).delete()
+        if not deleted:
+            return Response({"detail": "That closure could not be found."}, status=404)
+        return Response(status=204)
+
+
+def _viewer(user):
+    if user is None or not user.is_authenticated:
+        return None
+    return {
+        "username": user.get_username(),
+        "is_staff": user.is_staff,
+        "is_admin": user.is_superuser,
+    }
+
+
+def _week_start(raw):
+    if raw in (None, ""):
+        return week_monday(timezone.localdate()), None
+    parsed, error = _parse_date(raw)
+    if error:
+        return None, error
+    return week_monday(parsed), None
+
+
+def _parse_date(raw):
+    if not isinstance(raw, str):
+        return None, "Enter a date as YYYY-MM-DD."
+    try:
+        return datetime.strptime(raw, "%Y-%m-%d").date(), None
+    except ValueError:
+        return None, "Enter a date as YYYY-MM-DD."
+
+
+def _shift_when(data):
+    day, error = _parse_date(data.get("date"))
+    if error:
+        return None, None, error
+    start = parse_clock(data.get("start"))
+    if start is None or not is_open_slot(day, start):
+        return None, None, "That time is outside pantry hours."
+    return day, start, None
+
+
+def _shift_target(request):
+    raw_id = request.data.get("user_id")
+    if raw_id in (None, ""):
+        return request.user, None, None
+    if not request.user.is_superuser:
+        return None, "You can only log your own time.", 403
+    try:
+        user_id = int(raw_id)
+    except (TypeError, ValueError):
+        return None, "Choose a staff account.", 400
+    user = get_user_model().objects.filter(pk=user_id, is_staff=True).first()
+    if user is None:
+        return None, "Choose a staff account.", 400
+    return user, None, None
+
+
+def _slot_is_closed(day, start):
+    return any(closure.covers(start) for closure in Closure.objects.filter(date=day))
+
+
+def _day_payload(day, closures, shifts):
+    day_closures = [closure for closure in closures if closure.date == day]
+    all_day = next((closure for closure in day_closures if closure.all_day), None)
+    slots = []
+    for start in slot_starts(day.weekday()):
+        covering = all_day
+        if covering is None:
+            covering = next((closure for closure in day_closures if closure.covers(start)), None)
+        people = [shift for shift in shifts if shift.date == day and shift.start == start]
+        slots.append(
+            {
+                "start": _clock(start),
+                "closed": covering is not None,
+                "closure_id": covering.id if covering else None,
+                "closure_all_day": bool(covering and covering.all_day),
+                "closure_note": covering.note if covering else "",
+                "shift_count": len(people),
+                "shifts": [_shift_payload(shift) for shift in people],
+            }
+        )
+    return {
+        "date": day.isoformat(),
+        "closed": all_day is not None,
+        "closure_id": all_day.id if all_day else None,
+        "closure_note": all_day.note if all_day else "",
+        "slots": slots,
+    }
+
+
+def _shift_payload(shift):
+    return {
+        "id": shift.id,
+        "user_id": shift.user_id,
+        "username": shift.user.get_username(),
+        "date": shift.date.isoformat(),
+        "start": _clock(shift.start),
+    }
+
+
+def _clock(value):
+    if value is None:
+        return None
+    return value.strftime("%H:%M:%S")
+
+
+def _hours_payload(user, now):
+    staff = list(
+        get_user_model().objects.filter(is_staff=True).prefetch_related("volunteer_shifts")
+    )
+    totals = {person.id: _hour_totals(person.volunteer_shifts.all(), now) for person in staff}
+    mine = totals.get(user.id, {"worked": 0, "scheduled": 0})
+    payload = {"mine": mine}
+    if user.is_superuser:
+        payload["volunteers"] = [
+            {"username": person.get_username(), **totals[person.id]} for person in staff
+        ]
+    return payload
+
+
+def _hour_totals(shifts, now):
+    worked = 0
+    scheduled = 0
+    for shift in shifts:
+        if shift_end(shift.date, shift.start) <= now:
+            worked += 0.5
+        else:
+            scheduled += 0.5
+    return {"worked": worked, "scheduled": scheduled}
+
+
+def _staff_choices():
+    users = get_user_model().objects.filter(is_staff=True).order_by("username")
+    return [{"id": user.id, "username": user.get_username()} for user in users]
 
 
 class IntakeView(APIView):
